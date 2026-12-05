@@ -1,0 +1,180 @@
+# =============================================================
+# local.rules — Custom Suricata Detection Rules
+# SIEM-Simulations-Log-Analysis
+# =============================================================
+# Syntax: action proto src_ip src_port -> dst_ip dst_port (options)
+# Actions: alert | drop (IPS mode only) | pass | reject
+# =============================================================
+
+# ── PORT SCANNING ─────────────────────────────────────────────
+
+# Detect SYN scan (many SYNs to different ports from same source)
+alert tcp any any -> $HOME_NET any (
+    msg:"Potential TCP SYN port scan detected";
+    flags:S,12;
+    threshold:type threshold, track by_src, count 20, seconds 2;
+    classtype:attempted-recon;
+    sid:1000001;
+    rev:1;
+)
+
+# Detect NULL scan (all flags off)
+alert tcp any any -> $HOME_NET any (
+    msg:"TCP NULL scan detected (no flags set)";
+    flags:0;
+    classtype:attempted-recon;
+    sid:1000002;
+    rev:1;
+)
+
+# Detect FIN scan
+alert tcp any any -> $HOME_NET any (
+    msg:"TCP FIN scan detected";
+    flags:F,12;
+    threshold:type threshold, track by_src, count 10, seconds 5;
+    classtype:attempted-recon;
+    sid:1000003;
+    rev:1;
+)
+
+# ── BRUTE FORCE ───────────────────────────────────────────────
+
+# SSH brute force (more than 5 connections in 60 seconds)
+alert tcp any any -> $HOME_NET 22 (
+    msg:"Possible SSH brute force — high connection rate";
+    flags:S,12;
+    threshold:type threshold, track by_src, count 5, seconds 60;
+    classtype:attempted-admin;
+    sid:1000010;
+    rev:1;
+)
+
+# FTP brute force
+alert tcp any any -> $HOME_NET 21 (
+    msg:"Possible FTP brute force";
+    flow:to_server,established;
+    content:"PASS ";
+    threshold:type threshold, track by_src, count 10, seconds 60;
+    classtype:attempted-admin;
+    sid:1000011;
+    rev:1;
+)
+
+# HTTP basic auth brute force (401 responses)
+alert http $HOME_NET any -> any any (
+    msg:"HTTP 401 Unauthorised — possible brute force";
+    flow:from_server;
+    http.stat_code;
+    content:"401";
+    threshold:type threshold, track by_dst, count 10, seconds 60;
+    classtype:web-application-attack;
+    sid:1000012;
+    rev:1;
+)
+
+# ── DNS ANOMALIES ─────────────────────────────────────────────
+
+# Long DNS query (possible DNS tunnelling/exfiltration)
+alert dns any any -> any 53 (
+    msg:"Long DNS query — possible DNS tunnelling";
+    dns.query;
+    dsize:>100;
+    classtype:policy-violation;
+    sid:1000020;
+    rev:1;
+)
+
+# High-frequency DNS queries (possible DGA or beaconing)
+alert udp any any -> any 53 (
+    msg:"High DNS query rate — possible DGA or C2 beaconing";
+    threshold:type threshold, track by_src, count 50, seconds 10;
+    classtype:policy-violation;
+    sid:1000021;
+    rev:1;
+)
+
+# ── HTTP / WEB ATTACKS ────────────────────────────────────────
+
+# SQL injection in HTTP URI
+alert http any any -> $HTTP_SERVERS any (
+    msg:"Possible SQL injection in HTTP request";
+    flow:to_server,established;
+    http.uri;
+    content:"UNION";
+    nocase;
+    pcre:"/UNION.{0,20}SELECT/i";
+    classtype:web-application-attack;
+    sid:1000030;
+    rev:1;
+)
+
+# Directory traversal
+alert http any any -> $HTTP_SERVERS any (
+    msg:"Directory traversal attempt detected";
+    flow:to_server,established;
+    http.uri;
+    content:"../";
+    classtype:web-application-attack;
+    sid:1000031;
+    rev:1;
+)
+
+# Cleartext credential submission (HTTP POST with password field)
+alert http any any -> any 80 (
+    msg:"Cleartext credential submission over HTTP";
+    flow:to_server,established;
+    http.method;
+    content:"POST";
+    http.request_body;
+    content:"password=";
+    nocase;
+    classtype:policy-violation;
+    sid:1000032;
+    rev:1;
+)
+
+# ── ICMP ──────────────────────────────────────────────────────
+
+# ICMP flood (ping flood / DoS)
+alert icmp any any -> $HOME_NET any (
+    msg:"ICMP flood detected";
+    itype:8;
+    threshold:type threshold, track by_src, count 50, seconds 5;
+    classtype:denial-of-service;
+    sid:1000040;
+    rev:1;
+)
+
+# Large ICMP packet (possible covert channel)
+alert icmp any any -> any any (
+    msg:"Oversized ICMP packet — possible covert channel";
+    dsize:>1000;
+    classtype:policy-violation;
+    sid:1000041;
+    rev:1;
+)
+
+# ── MALWARE / C2 INDICATORS ───────────────────────────────────
+
+# Outbound connection on common C2 ports (not standard services)
+alert tcp $HOME_NET any -> $EXTERNAL_NET [4444,4445,8888,9001,31337] (
+    msg:"Outbound connection on uncommon port — possible C2";
+    flags:S,12;
+    classtype:trojan-activity;
+    sid:1000050;
+    rev:1;
+)
+
+# User-Agent: empty or suspicious (many bots have no or fake UA)
+alert http $HOME_NET any -> $EXTERNAL_NET any (
+    msg:"HTTP request with no User-Agent header";
+    flow:to_server,established;
+    http.user_agent;
+    content:!"Mozilla";
+    content:!"curl";
+    content:!"Wget";
+    content:!"python";
+    classtype:trojan-activity;
+    sid:1000051;
+    rev:1;
+)

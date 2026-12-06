@@ -83,6 +83,6 @@ cat /tmp/suricata-test/eve.json | jq '.alert | select(.severity == 1)'
 
 | Repository | Purpose |
 |------------|---------|
-| [confidential-computing](https://github.com/Brian-otieno592/confidential-computing) | Projects and lab work hub |
+| [secure-computing](https://github.com/Brian-otieno592/secure-computing) | Projects and lab work hub |
 | [google-cybersecurity-certificate](https://github.com/Brian-otieno592/google-cybersecurity-certificate) | Course notes — Course 6 covers detection theory |
 | [google-cybersecurity-portfolio](https://github.com/Brian-otieno592/google-cybersecurity-portfolio) | Portfolio deliverables |
